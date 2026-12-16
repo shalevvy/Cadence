@@ -159,6 +159,7 @@ try{if(!localStorage.getItem("maagal-v1"))localStorage.setItem("maagal-v1","{\"S
 </div></div>
 <div class="vdots" id="vdots"><button aria-label="Bubbles view"></button><button aria-label="Rings view"></button><button aria-label="Summary view"></button></div>
 <div class="chips" id="chips"></div>
+<div class="x3" id="x3"></div>
 <div class="hint" id="hint"></div>
 <div class="acts">
 <button class="act" id="aWater"><svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.2 7.9l5.6 8.2" /></svg>Creatine</button>
@@ -538,6 +539,7 @@ textarea.in{resize:vertical;min-height:52px}input[type=date]{direction:ltr;unico
 <p class="small" style="margin-top:16px">Meal scan values are Claude's estimate from the photo and can be off by 20% or more. If you know the amounts, add them in the details for a better estimate.</p>
 <div class="card" id="gemCard" style="margin-top:16px"><b>AI on this device (Gemini)</b><p class="small" style="margin:4px 0 10px">Paste a free key from aistudio.google.com to turn on the coach and the meal and label scans. The key is saved only on this device and never leaves it except to Google.</p>
 <input class="in" id="gemIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gemini API key" style="width:100%">
+<label class="small" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px">Answer style<select class="in" id="gemMode" style="width:auto;min-width:0"><option value="fast">Fast (Flash-Lite)</option><option value="smart">Smarter, slower (Flash)</option></select></label>
 <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="gemSave">Save</button><button class="btn" id="gemTest">Test</button><button class="btn" id="gemDel">Remove</button></div>
 <p class="small" id="gemMsg" aria-live="polite"></p></div>
 <div class="card" id="planNote" hidden style="margin-top:16px"><b>Your training plan was changed by the coach.</b><p class="small" style="margin:4px 0 10px">Your workout history is kept either way.</p><button class="btn" id="planReset">Reset to the original plan</button></div>
@@ -650,6 +652,7 @@ $("#rings").innerHTML=ringsSVG(p,anim);if(anim)grow();
 $("#cK").textContent=fmt(t.k);$("#cG").textContent=fmt(S.kcal);
 const vals=[[fmt(t.k),"/ "+fmt(S.kcal)],[r0(t.p)+" g","/ "+S.prot],[IS_W()?String(t.w):t.w+" g","/ "+G3()+(IS_W()?" glasses":" g")],[TL.has(cur)?"Logged":t.t?"Done":"Not yet",""]];
 $("#chips").innerHTML=RC.map((c,i)=>`<div class="chipw"><button class="chip${p[c[0]]>=1?" done":""}" style="--cc:${c[2]}" data-c="${c[0]}"><span class="n"><i style="background:${c[2]}"></i>${c[1]}${p[c[0]]>=1?" ✓":""}</span><div class="v">${vals[i][0]} <small>${vals[i][1]}</small></div></button></div>`).join("");
+{const ow=!IS_W(),x=day(cur),v=ow?(x.water||0):(+x.cr||0),g=ow?S.water:(S.crg||5);$("#x3").innerHTML=`<span class="x3n">${ow?'<svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8" aria-hidden="true"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.2 7.9l5.6 8.2"/></svg>'}${ow?"Water":"Creatine"}</span><span class="x3v">${ow?v:v+" g"} <small>/ ${ow?g+" glasses":g+" g"}</small></span><button class="x3b" data-x3="1" aria-label="${ow?"Add a glass of water":"Log creatine"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`}
 const left=S.prot-t.p,kl=S.kcal-t.k;
 let msg;
 if(!day(cur).meals.length&&!t.w&&!t.t)msg="A new day, every ring is empty. Start by scanning your first meal.";
@@ -736,9 +739,10 @@ const GKEY="cadence-gemini-key",GMODELS=["gemini-3.5-flash","gemini-3.1-flash-li
 function gemKey(){try{return localStorage.getItem(GKEY)||""}catch(e){return""}}
 async function gemB64(blob){const u=new Uint8Array(await blob.arrayBuffer());let t="";for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
 function makeGem(){const key=gemKey().trim();if(!key)return null;const dead=new Set(),noThink=new Set();
-const order=t=>(t==="quick"?["gemini-3.1-flash-lite","gemini-3.5-flash","gemini-2.5-flash"]:GMODELS).filter(m=>!dead.has(m));
-const think=m=>noThink.has(m)?null:/^gemini-2\.5/.test(m)?{thinkingBudget:m.includes("lite")?0:256}:{thinkingLevel:"low"};
-async function call(body,tier,signal,onPart){let last=null;for(const m of order(tier)){const tc=think(m),bd=Object.assign({},body,tc?{generationConfig:{thinkingConfig:tc}}:{});let r;
+const smart=()=>{try{return localStorage.getItem("cadence-gemini-mode")==="smart"}catch(e){return false}};
+const order=t=>(t!=="quick"&&smart()?["gemini-3.5-flash","gemini-3.1-flash-lite","gemini-2.5-flash"]:["gemini-3.1-flash-lite","gemini-2.5-flash","gemini-3.5-flash"]).filter(m=>!dead.has(m));
+const think=m=>noThink.has(m)?null:/^gemini-2\.5/.test(m)?{thinkingBudget:0}:{thinkingLevel:/lite/.test(m)?"minimal":"low"};
+async function call(body,tier,signal,onPart){let last=null;const t0=performance.now();for(const m of order(tier)){const tc=think(m),bd=Object.assign({},body,tc?{generationConfig:{thinkingConfig:tc}}:{});let r;
 try{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":streamGenerateContent?alt=sse",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(bd),signal})}catch(e){if(e&&e.name==="AbortError")throw e;throw{code:"error",message:"No connection to Gemini. Check your internet."}}
 if(!r.ok){let j={};try{j=await r.json()}catch(e){}const msg=(j.error&&j.error.message)||("HTTP "+r.status);last={status:r.status,message:msg};
 if(r.status===401||r.status===403||(r.status===400&&/api key/i.test(msg)))throw{code:"bad_key",message:"Gemini rejected the key. Check it in Profile."};
@@ -747,7 +751,7 @@ if(r.status===404)dead.add(m);if(r.status!==404&&r.status!==429&&r.status<500)th
 const parts=[];let fin=null,buf="";const rd=r.body.getReader(),dec=new TextDecoder();
 const eat=line=>{if(!line.startsWith("data:"))return;let j;try{j=JSON.parse(line.slice(5))}catch(e){return}const c=j.candidates&&j.candidates[0];if(!c)return;if(c.finishReason)fin=c.finishReason;for(const x of(c.content&&c.content.parts)||[]){parts.push(x);if(x.text&&!x.thought&&onPart)onPart(parts)}};
 for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n"))>=0){eat(buf.slice(0,i).trim());buf=buf.slice(i+1)}}
-eat(buf.trim());return{parts,fin}}
+eat(buf.trim());fn.last={model:m,ms:Math.round(performance.now()-t0)};return{parts,fin}}
 throw last&&last.status===429?{code:"rate_limited",message:"Gemini's free quota is used up for now. Try again later."}:{code:"error",message:"Gemini: "+(last?last.message:"no model answered")}}
 const txt=ps=>ps.filter(x=>x.text&&!x.thought).map(x=>x.text).join("");
 const fn=async(input,opts={})=>{const msgs=typeof input==="string"?[{role:"user",content:input}]:input;
@@ -897,6 +901,7 @@ function setCr(d,g){const x=day(d);x.cr=Math.max(0,Math.min(50,Math.round(g*2)/2
 function crShow(v){$("#crVal").textContent=String(v);$("#crR").value=Math.min(20,v);const g=S.crg||5;$("#crGoal").textContent=v>=g?"Goal reached for "+(cur===today()?"today":dayName(cur))+".":(g-v)+" g to your "+g+" g goal."}
 function openCr(){const sh=$("#crSheet");sh.hidden=false;$("#crTi").textContent=cur===today()?"Creatine today":"Creatine, "+dayName(cur);crShow(+day(cur).cr||0);setTimeout(()=>$("#crR").focus(),50)}
 function closeCr(){$("#crSheet").hidden=true}
+$("#x3").addEventListener("click",e=>{if(!e.target.closest("[data-x3]"))return;if(IS_W()){openCr();return}const d=cur,n=(day(d).water||0)+1;setWater(d,n);toast(`${n} glass${n===1?"":"es"} of water`)});
 $("#crR").addEventListener("input",e=>crShow(+e.target.value));
 $("#crR").addEventListener("change",e=>{const v=+e.target.value;if(v!==(+day(cur).cr||0))setCr(cur,v)});
 $("#crPlus").addEventListener("click",()=>{const v=(+day(cur).cr||0)+5;setCr(cur,v);crShow(+day(cur).cr||0)});
@@ -969,10 +974,10 @@ h+=CH.map(m=>`<div class="msg ${m.role==="user"?"u":"a"}${m.err?" err":""}">${m.
 if(cBusy&&!(CH.length&&CH[CH.length-1].live))h+=`<div class="msg a"><span class="dots"><i></i><i></i><i></i></span></div>`;
 box.innerHTML=h;$("#cSug").innerHTML=CH.length?"":SUG.map(q=>`<button>${esc(q)}</button>`).join("");
 $("#cSend").disabled=cBusy;if(scroll)requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight))}
-function coachCtx(){const t=today(),L=[];const T=d=>{const x=tot(d);return `${r0(x.k)} kcal, ${r0(x.p)} g protein, ${r0(x.c)} g carbs, ${r0(x.f)} g fat, ${IS_W()?x.w+" glasses water":x.w+" g creatine"}, workout ${x.t||TL.has(d)?"yes":"no"}`};
+function coachCtx(){const t=today(),L=[];const T=d=>{const x=tot(d);return `${r0(x.k)} kcal, ${r0(x.p)} g protein, ${r0(x.c)} g carbs, ${r0(x.f)} g fat, ${(D[d]&&D[d].water)||0} glasses water, ${(D[d]&&+D[d].cr)||0} g creatine, workout ${x.t||TL.has(d)?"yes":"no"}`};
 L.push(`Today is ${DAYS[parse(t).getDay()]} ${t}. Local time ${now()}.`);
 L.push(`ABOUT THE USER:\n${S.about||ABOUT}`);
-L.push(`DAILY GOALS: ${S.kcal} kcal, ${S.prot} g protein, ${IS_W()?S.water+" glasses of water":(S.crg||5)+" g creatine (the user takes 5-10 g a day)"}, ${S.wpw} workouts a week. Weight plan: ${S.w0} kg -> ${S.w1} kg, started ${S.start}.`);
+L.push(`DAILY GOALS: ${S.kcal} kcal, ${S.prot} g protein, ${S.water} glasses of water, ${S.crg||5} g creatine (the user takes 5-10 g a day), ${S.wpw} workouts a week. Weight plan: ${S.w0} kg -> ${S.w1} kg, started ${S.start}.`);
 L.push(`TODAY SO FAR: ${T(t)}.\nMeals today: ${day(t).meals.map(m=>`${m.time||""} ${m.name} (${r0(m.kcal)} kcal, ${r0(m.p)} g P)`).join("; ")||"none yet"}`);
 const l7=[];for(let i=1;i<=7;i++){const d=addD(t,-i);l7.push(`${d} ${DAYS[parse(d).getDay()]}: ${D[d]&&D[d].meals&&D[d].meals.length?T(d):"nothing logged"+(TL.has(d)?", workout yes":"")}`)}
 L.push(`LAST 7 DAYS:\n${l7.join("\n")}`);
@@ -1011,11 +1016,12 @@ catch(e){if(started)CH.pop();CH.push({role:"assistant",err:1,content:e&&e.code==
 finally{cBusy=false;cAbort=null;saveChat();renderCoach(true)}}
 function clearImg(){cImg=null;$("#cPrev").style.display="none";$("#cFile").value=""}
 
-{const st=()=>{const k=gemKey();$("#gemMsg").textContent=k?"Key saved (…"+k.slice(-4)+"). Coach and scans use Gemini.":"No key yet. The coach and scans are off.";$("#gemIn").value=""};st();
+{try{$("#gemMode").value=localStorage.getItem("cadence-gemini-mode")==="smart"?"smart":"fast"}catch(e){}$("#gemMode").addEventListener("change",e=>{try{localStorage.setItem("cadence-gemini-mode",e.target.value)}catch(x){}});
+const st=()=>{const k=gemKey();$("#gemMsg").textContent=k?"Key saved (…"+k.slice(-4)+"). Coach and scans use Gemini.":"No key yet. The coach and scans are off.";$("#gemIn").value=""};st();
 $("#gemSave").addEventListener("click",()=>{const v=$("#gemIn").value.trim();if(!v){$("#gemMsg").textContent="Paste the key first.";return}try{localStorage.setItem(GKEY,v)}catch(e){}gemApply();st()});
 $("#gemDel").addEventListener("click",()=>{try{localStorage.removeItem(GKEY)}catch(e){}gemApply();st()});
 $("#gemTest").addEventListener("click",async()=>{const v=$("#gemIn").value.trim();if(v){try{localStorage.setItem(GKEY,v)}catch(e){}gemApply();$("#gemIn").value=""}if(!sample||!sample.gemini){$("#gemMsg").textContent="Save a key first.";return}
-$("#gemMsg").textContent="Testing…";try{const o=await sample("Reply with the single word OK.");$("#gemMsg").textContent=/ok/i.test(o.text)?"It works. Key …"+gemKey().slice(-4)+" is connected.":"Gemini answered: "+o.text.slice(0,80)}catch(e){$("#gemMsg").textContent=(e&&e.message)||"Test failed."}})}
+$("#gemMsg").textContent="Testing…";try{const o=await sample("Reply with the single word OK.");const L=sample.last||{};$("#gemMsg").textContent=(/ok/i.test(o.text)?"It works":"Gemini answered: "+o.text.slice(0,60))+(L.model?" · "+(L.ms/1000).toFixed(1)+" s · "+L.model:"")}catch(e){$("#gemMsg").textContent=(e&&e.message)||"Test failed."}})}
 $("#cSend").addEventListener("click",()=>cSend($("#cIn").value));
 $("#cIn").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!/Mobi|iPhone|Android/.test(navigator.userAgent)){e.preventDefault();cSend($("#cIn").value)}});
 $("#cIn").addEventListener("input",e=>{const t=e.target;t.style.height="auto";t.style.height=Math.min(120,t.scrollHeight)+"px"});
@@ -1556,6 +1562,10 @@ e=>{clearTimeout(timer);note("Couldn't load your workouts. Refresh in a moment."
 .crv{text-align:center;margin:10px 0 4px;color:#E2C48F;font-family:var(--serif,Georgia),serif}.crv span{font-size:64px;line-height:1}.crv small{font-size:22px;margin-left:4px;color:#8E8A82}
 #crR{width:100%;accent-color:#C6A87C;height:32px;margin:6px 0 0}
 .crb .btn{flex:1}
+.x3{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 10px 10px 16px;border-radius:20px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}.x3:empty{display:none}
+.x3n{display:flex;align-items:center;gap:8px;color:#8E8A82;font-size:14px;flex:1}.x3n svg{width:18px;height:18px}
+.x3v{font-size:18px;font-weight:600;color:#F4F1EA;white-space:nowrap}.x3v small{font-size:13px;color:#8E8A82;font-weight:400}
+.x3b{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid rgba(198,168,124,.4);background:rgba(198,168,124,.12);color:#E2C48F;display:grid;place-items:center;padding:0}.x3b svg{width:18px;height:18px}
 .crt{display:flex;justify-content:space-between;font-size:11px;color:#8E8A82;padding:0 2px}
 
 #v-train .fs-wrap{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 70% at 50% 30%,#18181c,#09090B 70%);overflow-y:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));animation:fsin .28s cubic-bezier(.2,.8,.2,1)}
