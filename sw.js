@@ -1,5 +1,5 @@
 // Offline cache: the app's own files up front, the 3D libraries and fonts the first time they load.
-const CACHE = "cadence-v20";
+const CACHE = "cadence-v21";
 const CORE = ["./", "index.html", "manifest.json", "model.glb", "icon-192.png", "icon-512.png", "apple-touch-icon.png","muscles.webp"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

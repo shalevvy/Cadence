@@ -161,7 +161,7 @@ try{if(!localStorage.getItem("maagal-v1"))localStorage.setItem("maagal-v1","{\"S
 <div class="chips" id="chips"></div>
 <div class="hint" id="hint"></div>
 <div class="acts">
-<button class="act" id="aWater"><svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg>Glass of water</button>
+<button class="act" id="aWater"><svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.2 7.9l5.6 8.2" /></svg>Creatine</button>
 <button class="act" id="aScan"><svg viewBox="0 0 24 24" fill="none" stroke="var(--c1)" stroke-width="1.8"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg>Scan a meal</button>
 <button class="act" id="aWork"><svg viewBox="0 0 24 24" fill="none" stroke="var(--c5)" stroke-width="1.8"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg><span id="aWorkT">Workout</span></button>
 </div>
@@ -522,6 +522,7 @@ textarea.in{resize:vertical;min-height:52px}input[type=date]{direction:ltr;unico
 <div class="card form">
 <div class="two"><label>Calories / day<input class="in" id="sK" type="number" inputmode="numeric"></label><label>Protein / day (g)<input class="in" id="sP" type="number" inputmode="numeric"></label></div>
 <div class="two"><label>Water (glasses)<input class="in" id="sW" type="number" inputmode="numeric"></label><label>Workouts / week<input class="in" id="sT" type="number" inputmode="numeric"></label></div>
+<div class="two"><label>Creatine (g / day)<input class="in" id="sC" type="number" inputmode="decimal"></label><label>Third ring tracks<select class="in" id="sR3"><option value="creatine">Creatine</option><option value="water">Water</option></select></label></div>
 <div class="two"><label>Starting weight<input class="in" id="sW0" type="number" inputmode="decimal" step="0.1"></label><label>Goal weight<input class="in" id="sW1" type="number" inputmode="decimal" step="0.1"></label></div>
 <label>Plan start<span class="dpill full"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span id="sDlab"></span><input id="sD" type="date" aria-label="Plan start"></span></label>
 <label>About you, for the coach<textarea class="in" id="sAb" rows="6" style="font-size:14px;line-height:1.45"></textarea></label>
@@ -546,6 +547,12 @@ textarea.in{resize:vertical;min-height:52px}input[type=date]{direction:ltr;unico
 
 </div>
 </div>
+<div class="crs" id="crSheet" hidden role="dialog" aria-modal="true" aria-labelledby="crTi"><div class="crb"><div class="crh"><b id="crTi">Creatine today</b><button id="crX" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="crv"><span id="crVal">0</span><small>g</small></div>
+<input type="range" id="crR" min="0" max="20" step="1" value="0" aria-label="Grams of creatine">
+<div class="crt"><span>0</span><span>5</span><span>10</span><span>15</span><span>20 g</span></div>
+<p class="small" id="crGoal" style="text-align:center"></p>
+<div style="display:flex;gap:10px;margin-top:6px"><button class="btn" id="crPlus">+5 g</button><button class="btn pri" id="crDone">Done</button></div></div></div>
 <nav><div class="nin">
 <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg>Today</a>
 <a href="#train" data-v="train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>Train</a>
@@ -576,15 +583,16 @@ Dislikes Romanian deadlifts, one-arm rows, pullovers and reverse crunches. Doesn
 Likes finishing one muscle group before the next (no ping-pong), shoulders after arms.
 Left shoulder clicks without pain. Has neck pain and headaches, so avoid neck strain.
 Takes creatine (mixed into a shake or food), a multivitamin, omega-3, vitamin D and magnesium.`;
-const DEF={kcal:2500,prot:120,water:10,wpw:4,w0:62,w1:66,start:"2026-11-30",about:ABOUT};
+const DEF={kcal:2500,prot:120,water:10,crg:5,t3:"creatine",wpw:4,w0:62,w1:66,start:"2026-11-30",about:ABOUT};
 let S={...DEF},D={},cur=today(),mode="loading",db=null,metric="k";
 const RC=[["kcal","Calories","var(--c1)"],["prot","Protein","var(--c2)"],["water","Water","var(--c4)"],["work","Workout","var(--c5)"]];
 const QUICK=[["6 meatballs + ptitim",850,45,75,38],["2 burgers + ptitim",780,44,70,34],["5 schnitzels + rice",950,60,100,32],["4 chicken livers + ptitim",560,38,65,14],["2 picanha + rice",900,55,75,40],["2 sirloin + rice",820,60,75,28],["Protein shake (water)",120,24,3,2],["Omelette sandwich",380,18,40,16],["Yellow cheese toast",420,22,38,20],["2-egg omelette",180,13,1,14],["Mac and cheese",650,24,70,30],["Creamy pasta",700,20,85,30]];
 
 const day=d=>D[d]||{date:d,meals:[],water:0,workout:false,weight:null};
-const tot=d=>{const x=day(d);let k=0,p=0,c=0,f=0;for(const m of x.meals){k+=+m.kcal||0;p+=+m.p||0;c+=+m.c||0;f+=+m.f||0}return{k,p,c,f,w:x.water||0,t:!!x.workout}};
+const tot=d=>{const x=day(d);let k=0,p=0,c=0,f=0;for(const m of x.meals){k+=+m.kcal||0;p+=+m.p||0;c+=+m.c||0;f+=+m.f||0}return{k,p,c,f,w:S.t3==="water"?(x.water||0):(+x.cr||0),t:!!x.workout}};
+const IS_W=()=>S.t3==="water",G3=()=>IS_W()?S.water:(S.crg||5);
 let TL=new Set();addEventListener("trainlogs",e=>{TL=new Set(e.detail||[]);if(typeof renderAll==="function"&&view)renderAll(false)});
-const prog=d=>{const t=tot(d);return{kcal:t.k/S.kcal,prot:t.p/S.prot,water:t.w/S.water,work:(t.t||TL.has(d))?1:0}};
+const prog=d=>{const t=tot(d);return{kcal:t.k/S.kcal,prot:t.p/S.prot,water:t.w/G3(),work:(t.t||TL.has(d))?1:0}};
 const hits=d=>{const p=prog(d);return Object.values(p).filter(v=>v>=1).length};
 
 /* ---------- storage ---------- */
@@ -616,31 +624,31 @@ function renderWeekHead(){const t=today(),ws=addD(cur,-parse(cur).getDay()),x=pa
 const dn=Math.floor((parse(cur)-parse(S.start))/864e5),wk=Math.max(1,Math.min(12,Math.floor(dn/7)+1)),curWeek=ws===addD(t,-parse(t).getDay());
 const pill=$("#wkPill");pill.textContent=curWeek?`Week ${wk} of 12`:"Back to today";pill.classList.toggle("go",!curWeek);
 $("#wkFill").style.width=Math.max(0,Math.min(100,(dn+1)/84*100)).toFixed(1)+"%";
-$("#wkDays").innerHTML=Array.from({length:7},(_,i)=>{const d=addD(ws,i),fut=d>t,dd=D[d],has=dd&&((dd.meals&&dd.meals.length)||dd.water||dd.workout)||TL.has(d),full=hits(d)===4;
+$("#wkDays").innerHTML=Array.from({length:7},(_,i)=>{const d=addD(ws,i),fut=d>t,dd=D[d],has=dd&&((dd.meals&&dd.meals.length)||dd.water||dd.cr||dd.workout)||TL.has(d),full=hits(d)===4;
 return `<button class="wday${d===cur?" sel":""}${d===t?" now":""}" data-d="${d}"${fut?" disabled":""} aria-label="${esc(dayName(d))}"><span class="l">${DN[i]}</span><span class="n">${parse(d).getDate()}</span><i class="${full?"full":has?"has":""}"></i></button>`}).join("")}
 function bubble(cls,x,y,d,col,v,val,sub,tag,ic){const f=Math.max(0,Math.min(1,v)),dark=f>=.58;
 return `<div class="bb ${cls}" style="left:${x}%;top:${y}%;width:${d}%;--bc:${col}"><div class="bo"><div class="bf" style="clip-path:inset(${((1-f)*100).toFixed(1)}% 0 0 0)"></div>${f>0&&f<1?`<div class="bl" style="top:${((1-f)*100).toFixed(1)}%"></div>`:""}</div><div class="bt">${ic||""}<b>${val}</b><span>${sub}</span></div><div class="bt dk" aria-hidden="true" style="clip-path:inset(${((1-f)*100).toFixed(1)}% 0 0 0)">${ic||""}<b>${val}</b><span>${sub}</span></div>${tag}</div>`}
-function renderBub(t,p){const past=cur<today(),kl=S.kcal-t.k,pl=S.prot-t.p,wl=S.water-t.w,wd=TL.has(cur)||t.t;
+function renderBub(t,p){const past=cur<today(),kl=S.kcal-t.k,pl=S.prot-t.p,wl=G3()-t.w,wd=TL.has(cur)||t.t;
 const tg=(lab,act,ic,pos)=>`<button class="btag ${pos}" data-b="${act}">${ic}${lab}</button>`,plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',fork='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21V3c-2.5 1.5-4 4.5-4 8h4"/></svg>',dum='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>',chk='<svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 $("#bub").innerHTML=bubble("b1",28.8,29.5,51.8,"var(--c1)",p.kcal,fmt(t.k),kl>0?`${fmt(kl)} kcal left`:"Calories hit",tg("Calories","food",fork,"tl"))
-+bubble("b2",79.4,18.4,30,"var(--c4)",p.water,t.w,wl>0?`${wl} left`:"Water hit",tg("Water","water",past?"":plus,"tr"))
++bubble("b2",79.4,18.4,30,"var(--c4)",p.water,IS_W()?t.w:t.w+"<small>g</small>",wl>0?`${wl}${IS_W()?"":" g"} left`:(IS_W()?"Water hit":"Creatine done"),tg(IS_W()?"Water":"Creatine","water",past?"":plus,"tr"))
 +bubble("b3",73.5,56.6,40,"var(--c2)",p.prot,r0(t.p)+"<small>g</small>",pl>0?`${r0(pl)} g left`:"Protein hit",tg("Protein","food",past?"":plus,"tr"))
 +bubble("b4",29.4,79,28,"var(--c5)",wd?1:0,wd?"":"",wd?"Workout done":"No workout yet",tg("Workout","work",dum,"pb"),wd?chk:`<svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>`)}
-function renderSent(t,p){const past=cur<today(),kl=S.kcal-t.k,pl=S.prot-t.p,wl=S.water-t.w,wd=TL.has(cur)||t.t;
-const chip=(txt,col,act,ic)=>`<span class="sc" style="--sc:${col}">${txt}</span>${act?`<button class="sb" style="--sc:${col}" data-b="${act}" aria-label="${act==="water"?"Add a glass of water":"Go to "+act}">${ic}</button>`:""}`;
+function renderSent(t,p){const past=cur<today(),kl=S.kcal-t.k,pl=S.prot-t.p,wl=G3()-t.w,wd=TL.has(cur)||t.t;
+const chip=(txt,col,act,ic)=>`<span class="sc" style="--sc:${col}">${txt}</span>${act?`<button class="sb" style="--sc:${col}" data-b="${act}" aria-label="${act==="water"?(IS_W()?"Add a glass of water":"Log creatine"):"Go to "+act}">${ic}</button>`:""}`;
 const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',fork='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21V3c-2.5 1.5-4 4.5-4 8h4"/></svg>',dum='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>';
-const need=[];if(kl>0)need.push(chip(`${fmt(kl)} kcal`,"var(--c1)",past?"":"food",fork));if(pl>0)need.push(chip(`${r0(pl)} g protein`,"var(--c2)",past?"":"food",plus));if(wl>0)need.push(chip(`${wl} glass${wl===1?"":"es"} of water`,"var(--c4)",past?"":"water",plus));
-let h;if(!need.length)h=wd?`Every goal is closed${past?" that day":""}. ${chip("A perfect day","var(--c1)")}`:`Food and water are done. ${past?"No":"Just"} ${chip("the workout","var(--c5)",past?"":"work",dum)} ${past?"that day.":"to go."}`;
+const need=[];if(kl>0)need.push(chip(`${fmt(kl)} kcal`,"var(--c1)",past?"":"food",fork));if(pl>0)need.push(chip(`${r0(pl)} g protein`,"var(--c2)",past?"":"food",plus));if(wl>0)need.push(chip(IS_W()?`${wl} glass${wl===1?"":"es"} of water`:`${wl} g creatine`,"var(--c4)",past?"":"water",plus));
+let h;if(!need.length)h=wd?`Every goal is closed${past?" that day":""}. ${chip("A perfect day","var(--c1)")}`:`Food and ${IS_W()?"water":"creatine"} are done. ${past?"No":"Just"} ${chip("the workout","var(--c5)",past?"":"work",dum)} ${past?"that day.":"to go."}`;
 else{const j=need.length===1?need[0]:need.slice(0,-1).join(", ")+" and "+need[need.length-1];h=past?`That day you finished ${j} short.`:`You still need ${j} to go.`;if(!wd&&!past)h+=` And ${chip("today's workout","var(--c5)","work",dum)}.`}
 $("#sent").innerHTML=`<p>${h}</p>`}
-function renderToday(anim){
+function renderToday(anim){RC[2][1]=IS_W()?"Water":"Creatine";{const ab=$("#aWater"),lb=IS_W()?"Glass of water":"Creatine";if(ab&&ab.dataset.lb!==lb){ab.dataset.lb=lb;ab.innerHTML=(IS_W()?'<svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="1.8"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.2 7.9l5.6 8.2" /></svg>')+lb}}
 const t=tot(cur),p=prog(cur),h=hits(cur);
 $("#dayTitle").textContent=dayName(cur);
 $("#goalsLine").innerHTML=`<b>${h} of 4</b> goals hit <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
 renderWeekHead();renderBub(t,p);renderSent(t,p);
 $("#rings").innerHTML=ringsSVG(p,anim);if(anim)grow();
 $("#cK").textContent=fmt(t.k);$("#cG").textContent=fmt(S.kcal);
-const vals=[[fmt(t.k),"/ "+fmt(S.kcal)],[r0(t.p)+" g","/ "+S.prot],[String(t.w),"/ "+S.water+" glasses"],[TL.has(cur)?"Logged":t.t?"Done":"Not yet",""]];
+const vals=[[fmt(t.k),"/ "+fmt(S.kcal)],[r0(t.p)+" g","/ "+S.prot],[IS_W()?String(t.w):t.w+" g","/ "+G3()+(IS_W()?" glasses":" g")],[TL.has(cur)?"Logged":t.t?"Done":"Not yet",""]];
 $("#chips").innerHTML=RC.map((c,i)=>`<div class="chipw"><button class="chip${p[c[0]]>=1?" done":""}" style="--cc:${c[2]}" data-c="${c[0]}"><span class="n"><i style="background:${c[2]}"></i>${c[1]}${p[c[0]]>=1?" ✓":""}</span><div class="v">${vals[i][0]} <small>${vals[i][1]}</small></div></button></div>`).join("");
 const left=S.prot-t.p,kl=S.kcal-t.k;
 let msg;
@@ -648,7 +656,7 @@ if(!day(cur).meals.length&&!t.w&&!t.t)msg="A new day, every ring is empty. Start
 else if(h===4)msg="<b>All 4 rings closed.</b> A perfect day.";
 else if(left>0)msg=`<b>${r0(left)} g more protein</b> closes your protein ring${left<=30?". One shake and you're there.":"."}`;
 else if(kl>0)msg=`<b>${fmt(kl)} kcal more</b> to close your calorie ring. You need to close it to gain size.`;
-else if(t.w<S.water)msg=`<b>${S.water-t.w} more glasses of water</b> to close your water ring.`;
+else if(t.w<G3())msg=IS_W()?`<b>${S.water-t.w} more glasses of water</b> to close your water ring.`:`<b>${G3()-t.w} g more creatine</b> to close your creatine ring.`;
 else msg="Only the workout ring is left.";
 $("#hint").innerHTML=msg;
 $("#aWorkT").textContent=TL.has(cur)?"Today's workout":"Workout";
@@ -841,7 +849,7 @@ drawVol();drawStrength();
 /* consistency */
 let st=0;for(let i=(D[t]&&D[t].meals&&D[t].meals.length)?0:1;i<400;i++){const d=addD(t,-i);if(D[d]&&D[d].meals&&D[d].meals.length)st++;else break}
 let perf=0,pg=0,wa=0;for(let i=0;i<30;i++){const d=addD(t,-i);if(hits(d)===4)perf++}for(let i=0;i<7;i++)wa+=tot(addD(t,-i)).w;
-$("#cstats").innerHTML=[[st+(st===1?" day":" days"),"food logging streak"],[String(perf),"perfect days, last 30"],[(wa/7).toFixed(1).replace(/\.0$/,""),"glasses of water a day"]].map(s=>`<div class="stat"><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join("");
+$("#cstats").innerHTML=[[st+(st===1?" day":" days"),"food logging streak"],[String(perf),"perfect days, last 30"],[(wa/7).toFixed(1).replace(/\.0$/,""),IS_W()?"glasses of water a day":"g creatine a day"]].map(s=>`<div class="stat"><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join("");
 }
 function drawW(){const t=today(),all=weighins(),from=wRange?addD(t,-wRange):null,pts=from?all.filter(p=>p[0]>=from):all;
 const near=pts.length&&Math.min(...pts.map(q=>Math.abs(q[1]-S.w1)))<=1.5;lineChart($("#wchart"),pts,{goal:near?S.w1:null,goalLab:`Goal ${S.w1} kg`,note:near?"":`Goal ${S.w1} kg ${S.w1>(pts.length?pts[pts.length-1][1]:0)?"↑":"↓"}`,color:"var(--c4)",fmt:v=>v+" kg",pad:.4,empty:"No weigh-ins yet. Add today's weight below."});
@@ -879,12 +887,22 @@ const d=today(),x=day(d);x.weight=Math.round(v*10)/10;D[d]=x;saveDay(d);$("#wIn"
 /* ---------- profile ---------- */
 function sDl(){const v=$("#sD").value;if(!v){$("#sDlab").textContent="Pick a date";return}const x=parse(v);$("#sDlab").textContent=`${DAYS[x.getDay()]}, ${MON[x.getMonth()]} ${x.getDate()}, ${x.getFullYear()}`}
 $("#sD").addEventListener("input",sDl);$("#sD").addEventListener("change",sDl);
-const SF=[["sK","kcal"],["sP","prot"],["sW","water"],["sT","wpw"],["sW0","w0"],["sW1","w1"]];
-function renderProfile(){for(const [id,k] of SF)if(document.activeElement!==$("#"+id))$("#"+id).value=S[k];if(document.activeElement!==$("#sD"))$("#sD").value=S.start;sDl();if(document.activeElement!==$("#sAb"))$("#sAb").value=S.about||""}
-$("#sSave").addEventListener("click",()=>{for(const [id,k] of SF){const v=parseFloat($("#"+id).value);if(v>0)S[k]=v}const d=$("#sD").value;if(/^\d{4}-\d\d-\d\d$/.test(d))S.start=d;S.about=$("#sAb").value.trim().slice(0,3000);saveS();renderAll();toast("Goals saved")});
+const SF=[["sK","kcal"],["sP","prot"],["sW","water"],["sC","crg"],["sT","wpw"],["sW0","w0"],["sW1","w1"]];
+function renderProfile(){for(const [id,k] of SF)if(document.activeElement!==$("#"+id))$("#"+id).value=S[k];if(document.activeElement!==$("#sD"))$("#sD").value=S.start;sDl();if(document.activeElement!==$("#sAb"))$("#sAb").value=S.about||"";$("#sR3").value=IS_W()?"water":"creatine"}
+$("#sSave").addEventListener("click",()=>{for(const [id,k] of SF){const v=parseFloat($("#"+id).value);if(v>0)S[k]=v}const d=$("#sD").value;if(/^\d{4}-\d\d-\d\d$/.test(d))S.start=d;S.about=$("#sAb").value.trim().slice(0,3000);S.t3=$("#sR3").value==="water"?"water":"creatine";saveS();renderAll();toast("Goals saved")});
 
 /* ---------- today actions ---------- */
-$("#aWater").addEventListener("click",()=>{const d=cur,n=(day(d).water||0)+1;setWater(d,n);toast(`${n} glass${n===1?"":"es"} of water`)});
+$("#aWater").addEventListener("click",()=>{if(!IS_W()){openCr();return}const d=cur,n=(day(d).water||0)+1;setWater(d,n);toast(`${n} glass${n===1?"":"es"} of water`)});
+function setCr(d,g){const x=day(d);x.cr=Math.max(0,Math.min(50,Math.round(g*2)/2));D[d]=x;saveDay(d);renderToday(false)}
+function crShow(v){$("#crVal").textContent=String(v);$("#crR").value=Math.min(20,v);const g=S.crg||5;$("#crGoal").textContent=v>=g?"Goal reached for "+(cur===today()?"today":dayName(cur))+".":(g-v)+" g to your "+g+" g goal."}
+function openCr(){const sh=$("#crSheet");sh.hidden=false;$("#crTi").textContent=cur===today()?"Creatine today":"Creatine, "+dayName(cur);crShow(+day(cur).cr||0);setTimeout(()=>$("#crR").focus(),50)}
+function closeCr(){$("#crSheet").hidden=true}
+$("#crR").addEventListener("input",e=>crShow(+e.target.value));
+$("#crR").addEventListener("change",e=>{const v=+e.target.value;if(v!==(+day(cur).cr||0))setCr(cur,v)});
+$("#crPlus").addEventListener("click",()=>{const v=(+day(cur).cr||0)+5;setCr(cur,v);crShow(+day(cur).cr||0)});
+$("#crDone").addEventListener("click",closeCr);$("#crX").addEventListener("click",closeCr);
+$("#crSheet").addEventListener("click",e=>{if(e.target.id==="crSheet")closeCr()});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#crSheet").hidden)closeCr()});
 $("#aWork").addEventListener("click",()=>go("train"));
 function toggleWork(){const x=day(cur);x.workout=!x.workout;D[cur]=x;saveDay(cur);renderToday(false);toast(x.workout?"Workout ring closed":"Workout unmarked")}
 $("#aScan").addEventListener("click",()=>{go("food");setTimeout(()=>$("#photo").click(),60)});
@@ -946,15 +964,15 @@ function md(t){const L=esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split("\n");
 for(const l of L){const m=l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)/);if(m){if(!ul){h+="<ul>";ul=true}h+=`<li>${m[1]}</li>`;continue}if(ul){h+="</ul>";ul=false}if(l.trim())h+=`<p>${l.replace(/^#+\s*/,"")}</p>`}if(ul)h+="</ul>";return h}
 const SUG=["What should I eat tonight to close my protein ring?","Plan today's workout for me","Am I gaining at the right pace?","Give me a kosher high-protein snack list","Which exercise should I add weight to next time?","Swap an exercise I don't like"];
 function renderCoach(scroll){const box=$("#cMsgs");
-let h=CH.length?"":`<div class="cwel">Hi! I can see your goals, today's meals, your weight trend and every workout you've logged. Ask me anything about training or food, in Hebrew or English. I can also log a meal or water for you.</div>`;
+let h=CH.length?"":`<div class="cwel">Hi! I can see your goals, today's meals, your weight trend and every workout you've logged. Ask me anything about training or food, in Hebrew or English. I can also log a meal, water or creatine for you.</div>`;
 h+=CH.map(m=>`<div class="msg ${m.role==="user"?"u":"a"}${m.err?" err":""}">${m.img?`<span class="ph">📷 Photo</span>`:""}${m.role==="user"?esc(m.content).replace(/\n/g,"<br>"):md(m.content)}${m.acts?`<span class="cact">✓ ${esc(m.acts)}</span>`:""}</div>`).join("");
 if(cBusy&&!(CH.length&&CH[CH.length-1].live))h+=`<div class="msg a"><span class="dots"><i></i><i></i><i></i></span></div>`;
 box.innerHTML=h;$("#cSug").innerHTML=CH.length?"":SUG.map(q=>`<button>${esc(q)}</button>`).join("");
 $("#cSend").disabled=cBusy;if(scroll)requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight))}
-function coachCtx(){const t=today(),L=[];const T=d=>{const x=tot(d);return `${r0(x.k)} kcal, ${r0(x.p)} g protein, ${r0(x.c)} g carbs, ${r0(x.f)} g fat, ${x.w} glasses water, workout ${x.t||TL.has(d)?"yes":"no"}`};
+function coachCtx(){const t=today(),L=[];const T=d=>{const x=tot(d);return `${r0(x.k)} kcal, ${r0(x.p)} g protein, ${r0(x.c)} g carbs, ${r0(x.f)} g fat, ${IS_W()?x.w+" glasses water":x.w+" g creatine"}, workout ${x.t||TL.has(d)?"yes":"no"}`};
 L.push(`Today is ${DAYS[parse(t).getDay()]} ${t}. Local time ${now()}.`);
 L.push(`ABOUT THE USER:\n${S.about||ABOUT}`);
-L.push(`DAILY GOALS: ${S.kcal} kcal, ${S.prot} g protein, ${S.water} glasses of water, ${S.wpw} workouts a week. Weight plan: ${S.w0} kg -> ${S.w1} kg, started ${S.start}.`);
+L.push(`DAILY GOALS: ${S.kcal} kcal, ${S.prot} g protein, ${IS_W()?S.water+" glasses of water":(S.crg||5)+" g creatine (the user takes 5-10 g a day)"}, ${S.wpw} workouts a week. Weight plan: ${S.w0} kg -> ${S.w1} kg, started ${S.start}.`);
 L.push(`TODAY SO FAR: ${T(t)}.\nMeals today: ${day(t).meals.map(m=>`${m.time||""} ${m.name} (${r0(m.kcal)} kcal, ${r0(m.p)} g P)`).join("; ")||"none yet"}`);
 const l7=[];for(let i=1;i<=7;i++){const d=addD(t,-i);l7.push(`${d} ${DAYS[parse(d).getDay()]}: ${D[d]&&D[d].meals&&D[d].meals.length?T(d):"nothing logged"+(TL.has(d)?", workout yes":"")}`)}
 L.push(`LAST 7 DAYS:\n${l7.join("\n")}`);
@@ -967,7 +985,7 @@ const CRULES=`You are the user's personal fitness and nutrition coach inside his
 - Use the app data below. Give concrete numbers (grams, kcal, kg, sets × reps) that fit his goals, equipment and kosher diet.
 - Weights move in 2.5 kg steps. Respect the exercises he dislikes. Keep workouts efficient and group muscles together.
 - For pain, injury, or medical questions, give general guidance and suggest seeing a doctor or physio; never diagnose.
-- Tools: call add_meal or add_water only when the user clearly asks you to log something. get_day reads any past day.
+- Tools: call add_meal, add_water or add_creatine only when the user clearly asks you to log something. get_day reads any past day.
 - To change the workout plan: first say exactly what you would swap, add or remove and why, ask "Should I make this change?", and call edit_plan only after the user says yes. Weights then update by themselves from his logs.`;
 const CTOOLS=[{name:"edit_plan",description:"Change the user's workout plan in the app. ONLY call this after the user has explicitly confirmed the exact change in this chat (describe it first and ask). action: swap (replace target_id with the new exercise in the same spot), add, or remove. day: upper (Chest & arms day) or lower (Back & legs day). target_id must be an id from the plan in the app data. For the new exercise prefer library_id (these have 3D demos): press, fly, curl, ham, ohx, skull, lat, plank, rcr, gob, bridge, brow, bpd, sapd, wrist, hold. Only if none fits, send custom with name, group (Chest, Back, Shoulders, Biceps, Triceps, Legs, Abs, Forearms), equipment, rep_min, rep_max, sets, start_kg, kind (dumbbell, band, bodyweight, timed) and 3 short form cues. Respect his equipment and the exercises he dislikes.",
 inputSchema:{type:"object",properties:{action:{type:"string",enum:["swap","add","remove"]},day:{type:"string",enum:["upper","lower"]},target_id:{type:"string"},library_id:{type:"string"},custom:{type:"object",properties:{name:{type:"string"},group:{type:"string"},equipment:{type:"string"},rep_min:{type:"number"},rep_max:{type:"number"},sets:{type:"number"},start_kg:{type:"number"},kind:{type:"string",enum:["dumbbell","band","bodyweight","timed"]},cues:{type:"array",items:{type:"string"}}}}},required:["action","day"]},
@@ -975,8 +993,10 @@ execute(i){return editPlan(i)}},{name:"add_meal",description:"Log a meal to toda
 execute(i){const t=today(),x=day(t),m={id:Date.now().toString(36),name:String(i.name||"Meal").slice(0,80),kcal:r0(i.kcal),p:r0(i.protein),c:r0(i.carbs),f:r0(i.fat),time:now(),img:null,src:"coach"};x.meals=[...x.meals,m];D[t]=x;saveDay(t);renderAll(false);cActs.push(`Logged ${m.name}, ${m.kcal} kcal`);return{ok:true,today_total_kcal:r0(tot(t).k),today_total_protein:r0(tot(t).p)}}},
 {name:"add_water",description:"Add glasses of water to today. Only when the user asks.",inputSchema:{type:"object",properties:{glasses:{type:"number"}},required:["glasses"]},
 execute(i){const t=today(),x=day(t),n=Math.max(1,Math.min(10,r0(i.glasses)));x.water=(x.water||0)+n;D[t]=x;saveDay(t);renderAll(false);cActs.push(`Added ${n} glass${n>1?"es":""} of water`);return{ok:true,water_today:x.water}}},
+{name:"add_creatine",description:"Add grams of creatine to today. Only when the user asks.",inputSchema:{type:"object",properties:{grams:{type:"number"}},required:["grams"]},
+execute(i){const t=today(),x=day(t),g=Math.max(.5,Math.min(20,+i.grams||0));x.cr=Math.round(((+x.cr||0)+g)*2)/2;D[t]=x;saveDay(t);renderAll(false);cActs.push(`Added ${g} g creatine`);return{ok:true,creatine_today_g:x.cr}}},
 {name:"get_day",description:"Read meals and totals for a date (YYYY-MM-DD).",inputSchema:{type:"object",properties:{date:{type:"string"}},required:["date"]},
-execute(i){const d=String(i.date||"");if(!/^\d{4}-\d\d-\d\d$/.test(d))throw new Error("bad date");const x=day(d),q=tot(d);return{date:d,kcal:r0(q.k),protein:r0(q.p),carbs:r0(q.c),fat:r0(q.f),water:q.w,workout:q.t||TL.has(d),weight:x.weight,meals:x.meals.map(m=>({name:m.name,kcal:m.kcal,protein:m.p,time:m.time}))}}}];
+execute(i){const d=String(i.date||"");if(!/^\d{4}-\d\d-\d\d$/.test(d))throw new Error("bad date");const x=day(d),q=tot(d);return{date:d,kcal:r0(q.k),protein:r0(q.p),carbs:r0(q.c),fat:r0(q.f),water_glasses:x.water||0,creatine_g:+x.cr||0,workout:q.t||TL.has(d),weight:x.weight,meals:x.meals.map(m=>({name:m.name,kcal:m.kcal,protein:m.p,time:m.time}))}}}];
 let cActs=[];
 async function cSend(text){text=(text||"").trim();if(cBusy||(!text&&!cImg))return;if(!sample){CH.push({role:"user",content:text||"(photo)"},{role:"assistant",content:"To use the coach here, add your free Gemini API key in Profile.",err:1});renderCoach(true);return}
 const img=cImg;CH.push({role:"user",content:text||"What do you think about this?",img:!!img});$("#cIn").value="";$("#cIn").style.height="";clearImg();cBusy=true;cActs=[];renderCoach(true);
@@ -1527,6 +1547,17 @@ e=>{clearTimeout(timer);note("Couldn't load your workouts. Refresh in a moment."
 })();
 </script>
 <style id="themeA">
+.crs{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;animation:crf .2s ease}
+.crs[hidden]{display:none}@keyframes crf{from{opacity:0}}
+.crb{width:100%;max-width:520px;background:#141417;border:1px solid rgba(255,255,255,.08);border-bottom:0;border-radius:26px 26px 0 0;padding:18px 20px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -20px 60px rgba(0,0,0,.5);animation:cru .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes cru{from{transform:translateY(40px)}}
+.crh{display:flex;align-items:center;justify-content:space-between}.crh b{font-family:var(--serif,Georgia),serif;font-weight:400;font-size:24px;color:#F4F1EA}
+.crh button{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);display:grid;place-items:center;color:#F4F1EA;padding:0}.crh svg{width:16px;height:16px}
+.crv{text-align:center;margin:10px 0 4px;color:#E2C48F;font-family:var(--serif,Georgia),serif}.crv span{font-size:64px;line-height:1}.crv small{font-size:22px;margin-left:4px;color:#8E8A82}
+#crR{width:100%;accent-color:#C6A87C;height:32px;margin:6px 0 0}
+.crb .btn{flex:1}
+.crt{display:flex;justify-content:space-between;font-size:11px;color:#8E8A82;padding:0 2px}
+
 #v-train .fs-wrap{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 70% at 50% 30%,#18181c,#09090B 70%);overflow-y:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));animation:fsin .28s cubic-bezier(.2,.8,.2,1)}
 #v-train .fs-wrap[hidden]{display:none}
 @keyframes fsin{from{opacity:0;transform:translateY(16px)}}
