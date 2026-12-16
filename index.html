@@ -535,6 +535,10 @@ textarea.in{resize:vertical;min-height:52px}input[type=date]{direction:ltr;unico
 </div>
 <p class="small">All your data lives only on this phone. Back up to a file every week or two.</p>
 <p class="small" style="margin-top:16px">Meal scan values are Claude's estimate from the photo and can be off by 20% or more. If you know the amounts, add them in the details for a better estimate.</p>
+<div class="card" id="gemCard" style="margin-top:16px"><b>AI on this device (Gemini)</b><p class="small" style="margin:4px 0 10px">Paste a free key from aistudio.google.com to turn on the coach and the meal and label scans. The key is saved only on this device and never leaves it except to Google.</p>
+<input class="in" id="gemIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Gemini API key" style="width:100%">
+<div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="gemSave">Save</button><button class="btn" id="gemTest">Test</button><button class="btn" id="gemDel">Remove</button></div>
+<p class="small" id="gemMsg" aria-live="polite"></p></div>
 <div class="card" id="planNote" hidden style="margin-top:16px"><b>Your training plan was changed by the coach.</b><p class="small" style="margin:4px 0 10px">Your workout history is kept either way.</p><button class="btn" id="planReset">Reset to the original plan</button></div>
 <p class="credit">Cadence · Designed &amp; built by Shalev Yosef<br>© 2026 Shalev Yosef. All rights reserved.</p>
 
@@ -692,7 +696,7 @@ return{name:[pr.brands,pr.product_name_en||pr.product_name||pr.product_name_he].
 const LPROMPT=`You read food nutrition labels (often Hebrew, e.g. "ערכים תזונתיים ל-100 גרם", "אנרגיה (קלוריות)", "חלבונים", "פחמימות", "שומנים").
 Return JSON only: {"name":"short product name in English","per100":{"kcal":0,"protein":0,"carbs":0,"fat":0},"unit":"g or ml","serving":null,"pack":null}
 per100 = values per 100 g or 100 ml exactly as printed (if only per-serving values are printed, convert to per 100 using the serving size). serving = serving size in g/ml if printed, pack = package size in g/ml if visible, else null. Numbers only. If you can't see a nutrition table, return {"error":"No nutrition table found"}.`;
-async function labelRead(file){if(!sample)throw{msg:"Reading labels needs Claude. Type the values in Add manually."};const lim=sample.limits?await sample.limits():{images:true};if(!lim||!lim.images)throw{msg:"Photos aren't available here."};
+async function labelRead(file){if(!sample)throw{msg:"Reading labels needs AI. Add your Gemini key in Profile, or type the values in Add manually."};const lim=sample.limits?await sample.limits():{images:true};if(!lim||!lim.images)throw{msg:"Photos aren't available here."};
 const img=await shrink(file,1600,.9)||file;const out=await sample(LPROMPT,{images:[img],modelTier:"default"});const r=pickJSON(out.text||"");if(r.error)throw{msg:r.error+". Try a sharper photo of the table."};const q=r.per100||{};
 return{name:r.name||"Product",per100:{k:r0(q.kcal),p:+(+q.protein||0).toFixed(1),c:+(+q.carbs||0).toFixed(1),f:+(+q.fat||0).toFixed(1)},unit:r.unit==="ml"?"ml":"g",serving:+r.serving||null,pack:+r.pack||null,src:"Read from the label"}}
 async function barcodeDigits(file){if(!sample)return null;try{const img=await shrink(file,1400,.9)||file;const out=await sample("Read the barcode number printed under the barcode in this photo. Reply with the digits only, nothing else. If you can't read it, reply NONE.",{images:[img],modelTier:"quick"});const d=(out.text||"").replace(/\D/g,"");return d.length>=8?d:null}catch(e){return null}}
@@ -720,9 +724,33 @@ $("#lbPhoto").addEventListener("change",async e=>{const f=e.target.files&&e.targ
 try{const r=await labelRead(f);if(code){PRODS[code]=strip(r);saveProds()}pkAmt=null;showProd({...r,code});pkMsg(code?"Saved under barcode "+code+".":"Scan once and the product is saved, so next time it's instant.")}catch(err){pkMsg(err&&err.msg?err.msg:err&&err.code==="rate_limited"?"Too many requests. Try again in a minute.":"Couldn't read the label. Try a sharper photo.")}finally{pkSpin(false)}});
 function pickJSON(t){const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)throw 0;return JSON.parse(t.slice(a,b+1))}
 let sample=null,busy=false;
+const GKEY="cadence-gemini-key",GMODELS=["gemini-3.5-flash","gemini-3.1-flash-lite","gemini-2.5-flash"];
+function gemKey(){try{return localStorage.getItem(GKEY)||""}catch(e){return""}}
+async function gemB64(blob){const u=new Uint8Array(await blob.arrayBuffer());let t="";for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
+function makeGem(){const key=gemKey().trim();if(!key)return null;let mi=0;
+async function call(body,signal){let last=null;for(let t=0;t<GMODELS.length;t++){const k=(mi+t)%GMODELS.length,m=GMODELS[k];let r;
+try{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal})}catch(e){if(e&&e.name==="AbortError")throw e;throw{code:"error",message:"No connection to Gemini. Check your internet."}}
+if(r.ok){mi=k;return r.json()}let j={};try{j=await r.json()}catch(e){}const msg=(j.error&&j.error.message)||("HTTP "+r.status);last={status:r.status,message:msg};
+if(r.status===401||r.status===403||(r.status===400&&/api key/i.test(msg)))throw{code:"bad_key",message:"Gemini rejected the key. Check it in Profile."};
+if(r.status!==404&&r.status!==429&&r.status<500)throw{code:"error",message:"Gemini: "+msg}}
+throw last&&last.status===429?{code:"rate_limited",message:"Gemini's free quota is used up for now. Try again later."}:{code:"error",message:"Gemini: "+(last?last.message:"no model answered")}}
+const fn=async(input,opts={})=>{const msgs=typeof input==="string"?[{role:"user",content:input}]:input;
+const contents=msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content||"")}]}));
+if(opts.images&&opts.images.length){const lp=contents[contents.length-1].parts;for(const b of opts.images)lp.unshift({inline_data:{mime_type:b.type||"image/jpeg",data:await gemB64(b)}})}
+const tools=opts.tools&&opts.tools.length?[{functionDeclarations:opts.tools.map(t=>Object.assign({name:t.name,description:t.description||""},t.inputSchema?{parametersJsonSchema:t.inputSchema}:{}))}]:null;
+for(let step=0;step<8;step++){const j=await call(tools?{contents,tools}:{contents},opts.signal);const c=j.candidates&&j.candidates[0],parts=(c&&c.content&&c.content.parts)||[],fc=parts.filter(x=>x.functionCall);
+if(!fc.length||!tools){const text=parts.filter(x=>x.text&&!x.thought).map(x=>x.text).join("").trim();if(!text&&!parts.length)throw{code:"error",message:"Gemini returned no answer"+(c&&c.finishReason?" ("+c.finishReason+")":"")+"."};if(opts.onText)opts.onText({text,delta:text});return{text,truncated:!!(c&&c.finishReason==="MAX_TOKENS")}}
+contents.push({role:"model",parts});const res=[];
+for(const x of fc){const f=x.functionCall,tl=opts.tools.find(z=>z.name===f.name);let out;try{out=tl?await tl.execute(f.args||{}):{error:"Unknown tool"}}catch(e){out={error:String(e&&e.message||e)}}
+res.push({functionResponse:Object.assign({name:f.name,response:out&&typeof out==="object"&&!Array.isArray(out)?out:{result:out===undefined?null:out}},f.id?{id:f.id}:{})})}
+contents.push({role:"user",parts:res})}
+throw{code:"error",message:"Gemini took too many steps."}};
+fn.limits=async()=>({images:true});fn.gemini=true;return fn}
+function gemApply(){sample=makeGem();const sb=$("#scanbox");if(sb)sb.style.display=sample?"":"none"}
+
 $("#analyze").addEventListener("click",async()=>{if(busy)return;const note=$("#note").value.trim();
 if(!photoBlob&&!note){$("#aiNote").textContent="Take a photo or describe what you ate.";return}
-if(!sample){$("#aiNote").textContent="Meal analysis isn't available here. Add one of your usual meals instead.";return}
+if(!sample){$("#aiNote").textContent="Add your free Gemini key in Profile to analyze meals.";return}
 busy=true;hideRes();$("#spin").style.display="flex";$("#analyze").disabled=true;
 try{const lim=sample.limits?await sample.limits():{images:true};
 const imgs=photoBlob&&lim&&lim.images?[photoBlob]:[];
@@ -940,7 +968,7 @@ execute(i){const t=today(),x=day(t),n=Math.max(1,Math.min(10,r0(i.glasses)));x.w
 {name:"get_day",description:"Read meals and totals for a date (YYYY-MM-DD).",inputSchema:{type:"object",properties:{date:{type:"string"}},required:["date"]},
 execute(i){const d=String(i.date||"");if(!/^\d{4}-\d\d-\d\d$/.test(d))throw new Error("bad date");const x=day(d),q=tot(d);return{date:d,kcal:r0(q.k),protein:r0(q.p),carbs:r0(q.c),fat:r0(q.f),water:q.w,workout:q.t||TL.has(d),weight:x.weight,meals:x.meals.map(m=>({name:m.name,kcal:m.kcal,protein:m.p,time:m.time}))}}}];
 let cActs=[];
-async function cSend(text){text=(text||"").trim();if(cBusy||(!text&&!cImg))return;if(!sample){CH.push({role:"user",content:text||"(photo)"},{role:"assistant",content:"The coach needs Claude, so it only works when you open the app inside Claude.",err:1});renderCoach(true);return}
+async function cSend(text){text=(text||"").trim();if(cBusy||(!text&&!cImg))return;if(!sample){CH.push({role:"user",content:text||"(photo)"},{role:"assistant",content:"To use the coach here, add your free Gemini API key in Profile.",err:1});renderCoach(true);return}
 const img=cImg;CH.push({role:"user",content:text||"What do you think about this?",img:!!img});$("#cIn").value="";$("#cIn").style.height="";clearImg();cBusy=true;cActs=[];renderCoach(true);
 const hist=CH.filter(m=>!m.err).slice(-16).map(m=>({role:m.role,content:m.content+(m.img?"\n(attached a photo)":"")}));
 while(hist.length&&hist[0].role!=="user")hist.shift();
@@ -949,9 +977,15 @@ const live={role:"assistant",content:"",live:1};let started=false;
 try{const lim=img&&sample.limits?await sample.limits():{images:true};cAbort=new AbortController();
 const out=await sample(hist,{modelTier:"default",cache:false,signal:cAbort.signal,tools:CTOOLS,images:img&&lim&&lim.images?[img]:undefined,onText:({text:tt})=>{if(!tt||tt==="Thinking...")return;if(!started){started=true;CH.push(live)}live.content=tt;renderCoach(false);window.scrollTo(0,document.body.scrollHeight)}});
 if(!started)CH.push(live);live.content=out.text||live.content||"…";delete live.live;if(cActs.length)live.acts=cActs.join(" · ")}
-catch(e){if(started)CH.pop();CH.push({role:"assistant",err:1,content:e&&e.code==="rate_limited"?"Too many questions in a row. Try again in a minute.":e&&e.code==="not_granted"?"Allow Claude access to use the coach.":"Something went wrong. Try again."})}
+catch(e){if(started)CH.pop();CH.push({role:"assistant",err:1,content:e&&e.code==="rate_limited"?"Too many questions in a row. Try again in a minute.":e&&e.code==="not_granted"?"Allow Claude access to use the coach.":e&&e.message?e.message:"Something went wrong. Try again."})}
 finally{cBusy=false;cAbort=null;saveChat();renderCoach(true)}}
 function clearImg(){cImg=null;$("#cPrev").style.display="none";$("#cFile").value=""}
+
+{const st=()=>{const k=gemKey();$("#gemMsg").textContent=k?"Key saved (…"+k.slice(-4)+"). Coach and scans use Gemini.":"No key yet. The coach and scans are off.";$("#gemIn").value=""};st();
+$("#gemSave").addEventListener("click",()=>{const v=$("#gemIn").value.trim();if(!v){$("#gemMsg").textContent="Paste the key first.";return}try{localStorage.setItem(GKEY,v)}catch(e){}gemApply();st()});
+$("#gemDel").addEventListener("click",()=>{try{localStorage.removeItem(GKEY)}catch(e){}gemApply();st()});
+$("#gemTest").addEventListener("click",async()=>{const v=$("#gemIn").value.trim();if(v){try{localStorage.setItem(GKEY,v)}catch(e){}gemApply();$("#gemIn").value=""}if(!sample||!sample.gemini){$("#gemMsg").textContent="Save a key first.";return}
+$("#gemMsg").textContent="Testing…";try{const o=await sample("Reply with the single word OK.");$("#gemMsg").textContent=/ok/i.test(o.text)?"It works. Key …"+gemKey().slice(-4)+" is connected.":"Gemini answered: "+o.text.slice(0,80)}catch(e){$("#gemMsg").textContent=(e&&e.message)||"Test failed."}})}
 $("#cSend").addEventListener("click",()=>cSend($("#cIn").value));
 $("#cIn").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!/Mobi|iPhone|Android/.test(navigator.userAgent)){e.preventDefault();cSend($("#cIn").value)}});
 $("#cIn").addEventListener("input",e=>{const t=e.target;t.style.height="auto";t.style.height=Math.min(120,t.scrollHeight)+"px"});
@@ -1006,6 +1040,7 @@ go(location.hash.slice(1)||"today",true);
 (async()=>{
 const timer=setTimeout(()=>{if(mode==="loading")status("Still loading…")},10000);
 try{sample=await claude.use("sample")}catch(e){sample=null}
+if(!sample)sample=makeGem();
 if(!sample)$("#scanbox").style.display="none";
 let d=null;try{d=window.claude&&claude.use?await claude.use("db"):null}catch(e){d=null}
 if(!d){clearTimeout(timer);mode="local";loadLocal();status("");renderAll(true);return}
