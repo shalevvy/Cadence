@@ -727,19 +727,29 @@ let sample=null,busy=false;
 const GKEY="cadence-gemini-key",GMODELS=["gemini-3.5-flash","gemini-3.1-flash-lite","gemini-2.5-flash"];
 function gemKey(){try{return localStorage.getItem(GKEY)||""}catch(e){return""}}
 async function gemB64(blob){const u=new Uint8Array(await blob.arrayBuffer());let t="";for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
-function makeGem(){const key=gemKey().trim();if(!key)return null;let mi=0;
-async function call(body,signal){let last=null;for(let t=0;t<GMODELS.length;t++){const k=(mi+t)%GMODELS.length,m=GMODELS[k];let r;
-try{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal})}catch(e){if(e&&e.name==="AbortError")throw e;throw{code:"error",message:"No connection to Gemini. Check your internet."}}
-if(r.ok){mi=k;return r.json()}let j={};try{j=await r.json()}catch(e){}const msg=(j.error&&j.error.message)||("HTTP "+r.status);last={status:r.status,message:msg};
+function makeGem(){const key=gemKey().trim();if(!key)return null;const dead=new Set(),noThink=new Set();
+const order=t=>(t==="quick"?["gemini-3.1-flash-lite","gemini-3.5-flash","gemini-2.5-flash"]:GMODELS).filter(m=>!dead.has(m));
+const think=m=>noThink.has(m)?null:/^gemini-2\.5/.test(m)?{thinkingBudget:m.includes("lite")?0:256}:{thinkingLevel:"low"};
+async function call(body,tier,signal,onPart){let last=null;for(const m of order(tier)){const tc=think(m),bd=Object.assign({},body,tc?{generationConfig:{thinkingConfig:tc}}:{});let r;
+try{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":streamGenerateContent?alt=sse",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(bd),signal})}catch(e){if(e&&e.name==="AbortError")throw e;throw{code:"error",message:"No connection to Gemini. Check your internet."}}
+if(!r.ok){let j={};try{j=await r.json()}catch(e){}const msg=(j.error&&j.error.message)||("HTTP "+r.status);last={status:r.status,message:msg};
 if(r.status===401||r.status===403||(r.status===400&&/api key/i.test(msg)))throw{code:"bad_key",message:"Gemini rejected the key. Check it in Profile."};
-if(r.status!==404&&r.status!==429&&r.status<500)throw{code:"error",message:"Gemini: "+msg}}
+if(r.status===400&&tc&&/think/i.test(msg)){noThink.add(m);return call(body,tier,signal,onPart)}
+if(r.status===404)dead.add(m);if(r.status!==404&&r.status!==429&&r.status<500)throw{code:"error",message:"Gemini: "+msg};continue}
+const parts=[];let fin=null,buf="";const rd=r.body.getReader(),dec=new TextDecoder();
+const eat=line=>{if(!line.startsWith("data:"))return;let j;try{j=JSON.parse(line.slice(5))}catch(e){return}const c=j.candidates&&j.candidates[0];if(!c)return;if(c.finishReason)fin=c.finishReason;for(const x of(c.content&&c.content.parts)||[]){parts.push(x);if(x.text&&!x.thought&&onPart)onPart(parts)}};
+for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n"))>=0){eat(buf.slice(0,i).trim());buf=buf.slice(i+1)}}
+eat(buf.trim());return{parts,fin}}
 throw last&&last.status===429?{code:"rate_limited",message:"Gemini's free quota is used up for now. Try again later."}:{code:"error",message:"Gemini: "+(last?last.message:"no model answered")}}
+const txt=ps=>ps.filter(x=>x.text&&!x.thought).map(x=>x.text).join("");
 const fn=async(input,opts={})=>{const msgs=typeof input==="string"?[{role:"user",content:input}]:input;
 const contents=msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:String(m.content||"")}]}));
-if(opts.images&&opts.images.length){const lp=contents[contents.length-1].parts;for(const b of opts.images)lp.unshift({inline_data:{mime_type:b.type||"image/jpeg",data:await gemB64(b)}})}
+if(opts.images&&opts.images.length){const lp=contents[contents.length-1].parts;for(let b of opts.images){if(b.size>500000){try{b=await shrink(b,1280,.85)||b}catch(e){}}lp.unshift({inline_data:{mime_type:b.type||"image/jpeg",data:await gemB64(b)}})}}
 const tools=opts.tools&&opts.tools.length?[{functionDeclarations:opts.tools.map(t=>Object.assign({name:t.name,description:t.description||""},t.inputSchema?{parametersJsonSchema:t.inputSchema}:{}))}]:null;
-for(let step=0;step<8;step++){const j=await call(tools?{contents,tools}:{contents},opts.signal);const c=j.candidates&&j.candidates[0],parts=(c&&c.content&&c.content.parts)||[],fc=parts.filter(x=>x.functionCall);
-if(!fc.length||!tools){const text=parts.filter(x=>x.text&&!x.thought).map(x=>x.text).join("").trim();if(!text&&!parts.length)throw{code:"error",message:"Gemini returned no answer"+(c&&c.finishReason?" ("+c.finishReason+")":"")+"."};if(opts.onText)opts.onText({text,delta:text});return{text,truncated:!!(c&&c.finishReason==="MAX_TOKENS")}}
+let shown="";const onPart=opts.onText?ps=>{const t=shown+txt(ps);if(t.trim())opts.onText({text:t,delta:""})}:null;
+for(let step=0;step<8;step++){const{parts,fin}=await call(tools?{contents,tools}:{contents},opts.modelTier,opts.signal,onPart);const fc=parts.filter(x=>x.functionCall);
+if(!fc.length||!tools){const text=(shown+txt(parts)).trim();if(!text)throw{code:"error",message:"Gemini returned no answer"+(fin?" ("+fin+")":"")+"."};if(opts.onText)opts.onText({text,delta:""});return{text,truncated:fin==="MAX_TOKENS"}}
+const said=txt(parts);if(said.trim())shown+=said+"\n\n";
 contents.push({role:"model",parts});const res=[];
 for(const x of fc){const f=x.functionCall,tl=opts.tools.find(z=>z.name===f.name);let out;try{out=tl?await tl.execute(f.args||{}):{error:"Unknown tool"}}catch(e){out={error:String(e&&e.message||e)}}
 res.push({functionResponse:Object.assign({name:f.name,response:out&&typeof out==="object"&&!Array.isArray(out)?out:{result:out===undefined?null:out}},f.id?{id:f.id}:{})})}
@@ -1364,14 +1374,14 @@ const f=MDL.frm,lying=id==="press"||id==="skull"||id==="bridge"||id==="pull"||id
 T3.cam.position.copy(f.c).addScaledVector(dir,f.D).add(new TH.Vector3(0,f.D*(lying?.42:.14),0));T3.cam.lookAt(f.c)}
 function frame(ts){const box=document.getElementById("t-demo-box");if(!box||!openId||!ANIM[openId]){raf=0;T3.lt=0;return}
 const dt=T3.lt?Math.min(.1,(ts-T3.lt)/1000):0;T3.lt=ts;if(!T3.pause)T3.clk=(T3.clk||0)+dt*(T3.spd||1);
-const a=ANIM[openId],tp=tempoAt(openId,T3.clk||0),p=REDUCE?Math.round(tp.p):tp.p;
+const a=ANIM[openId],tp=tempoAt(openId,T3.clk||0),p=tp.p;
 const ov=box.querySelector(".d3l");if(ov&&ov.textContent!==tp.lab)ov.textContent=tp.lab;const bar=box.querySelector(".d3bar i");if(bar)bar.style.width=(tp.cyc*100).toFixed(1)+"%";
 const idle=ts-(T3.drag||0)>2500&&!T3.pause&&!REDUCE;T3.sw=(T3.sw||0)+(((idle?.24*Math.sin(ts/16000*Math.PI*2):0))-(T3.sw||0))*.03;
 if(T3.ready&&!T3.fail){try{const cv=T3.r.domElement;if(cv.parentNode!==box){box.querySelector("svg")?.remove();box.prepend(cv);T3.w=0}
 if(T3.cur!==openId){T3.cur=openId;T3.clk=0;T3.yaw=({gob:.3,bridge:.8,brow:.85,plank:.75,hold:.55,wrist:.7})[openId]??((openId==="lat"||openId==="fly"||openId==="bpd")?.5:.75);if(!MDL.ready||MDL.fail)T3.setProps(openId);T3.w=0}
 const w=box.clientWidth,hh=box.classList.contains("fs")?Math.max(240,box.clientHeight):Math.round(Math.min(300,w*.78));if(w&&(w!==T3.w||hh!==T3.h)){T3.w=w;T3.h=hh;const h=hh;T3.r.setSize(w,h,false);T3.r.domElement.style.height=h+"px";T3.cam.aspect=w/h;T3.cam.updateProjectionMatrix();frameFor(openId);if(MDL.cur===openId)MDL.cur=null}
 const P=LP(a,p);
-if(MDL.ready&&!MDL.fail){try{for(const o of [...T3.pool.c,...T3.pool.t,...T3.pool.s,T3.torso,T3.pelvis,T3.head,T3.hair,T3.pecL,T3.pecR])o.visible=false;frameModel(openId,P,p,tp.u)}catch(e){MDL.fail=1;if(MDL.root)MDL.root.visible=false;for(const g of MDL.dumbs||[])g.visible=false;if(MDL.props)MDL.props.visible=false}}else{const y0=T3.yaw;T3.yaw+=T3.sw||0;draw3(openId,P);T3.yaw=y0}T3.r.render(T3.sc,T3.cam)}catch(e){T3.fail=1}}
+if(MDL.ready&&!MDL.fail){try{for(const o of [...T3.pool.c,...T3.pool.t,...T3.pool.s,T3.torso,T3.pelvis,T3.head,T3.hair,T3.pecL,T3.pecR])o.visible=false;frameModel(openId,P,p,tp.u)}catch(e){MDL.fail=1;if(MDL.root)MDL.root.visible=false;for(const g of MDL.dumbs||[])g.visible=false;if(MDL.props)MDL.props.visible=false}}else{const y0=T3.yaw;T3.yaw+=T3.sw||0;draw3(openId,P);T3.yaw=y0}T3.r.render(T3.sc,T3.cam);if(!T3.lowq&&dt){T3.fs=(T3.fs||0)+dt;T3.fn=(T3.fn||0)+1;if(T3.fn>=90){if(T3.fs/T3.fn>.028&&T3.r.getPixelRatio()>1.25){T3.r.setPixelRatio(1.25);T3.w=0}T3.lowq=1}}}catch(e){T3.fail=1}}
 else{const svg=box.querySelector("svg");if(svg)svg.innerHTML=draw(a,p)}
 raf=requestAnimationFrame(frame)}
 document.addEventListener("click",ev=>{const b=ev.target.closest(".d3b");if(!b)return;ev.preventDefault();if(b.dataset.d3==="pause"){T3.pause=!T3.pause;b.textContent=T3.pause?"▶":"❚❚"}else{T3.spd=T3.spd===.5?1:.5;b.textContent=T3.spd===.5?"1×":"½×"}});
