@@ -1069,7 +1069,7 @@ function setWater(d,n){const x=day(d);x.water=Math.max(0,n);D[d]=x;saveDay(d);re
 $("#bkOut").addEventListener("click",()=>{let o={};try{o={app:"maagal",v:1,maagal:JSON.parse(localStorage.getItem(LS)||"null"),gymlog:JSON.parse(localStorage.getItem("gymlog")||"null"),chat:JSON.parse(localStorage.getItem("maagal-chat")||"null")}}catch(e){}
 const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="maagal-"+today()+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast("Backup saved to Files")});
 $("#bkIn").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o||o.app!=="maagal")throw 0;if(o.maagal)localStorage.setItem(LS,JSON.stringify(o.maagal));if(o.gymlog)localStorage.setItem("gymlog",JSON.stringify(o.gymlog));location.reload()}catch(err){toast("That file doesn't look like a backup")}});
-if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker"in navigator&&location.protocol==="https:"){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!rl){rl=true;location.reload()}});navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{})}
 
 /* ---------- start ---------- */
 go(location.hash.slice(1)||"today",true);
